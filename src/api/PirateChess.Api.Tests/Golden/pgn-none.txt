@@ -26,7 +26,7 @@ errors=0
 [ChessableOid "4711"]
 [ChessableColor "white"]
 
-16. Qxd6 (16.N3e4 Bf5 17.Nxb7) (16.N5e4 Bf5) 16... Qxd6 {16.Ne4 is a better try, although we have full compensation after Bf5.} 17. Rxd6 {[%csl Rd6]} *
+16. Qxd6 (16.N3e4 Bf5 17.Nxb7) {16.Ne4 is a better try, although we have full compensation after Bf5.} (16.N5e4 Bf5) 16... Qxd6 17. Rxd6 {[%csl Rd6]} *
 
 
 [Event "Sizilianisch"]

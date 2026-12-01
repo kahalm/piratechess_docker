@@ -31,7 +31,7 @@ namespace piratechess_lib
                 if (built == null)
                 {
                     string t = PlainTextOf(cluster);
-                    if (t != "") entries.Add((-1, null, $"{{{t}}}"));
+                    if (t != "") entries.Add((TextAnchor(cluster, branchFen, anchorFens), null, $"{{{t}}}"));
                     continue;
                 }
 
@@ -79,6 +79,23 @@ namespace piratechess_lib
             }
             if (cur.Count > 0) clusters.Add(cur);
             return clusters;
+        }
+
+        /// <summary>
+        /// Wohin der Klartext eines NICHT spielbaren Clusters gehört: an die Hauptlinien-Stellung, zu der die
+        /// Zugnummer seines ersten Zuges passt — dort stehen auch die spielbaren Geschwister desselben Satzes
+        /// („… 3...Nf6 … 3...Be7 … we should just play the trusted" + „3...c5, then take on d5 with the queen").
+        /// Am Elternzug stünde das Satzende VOR seinem Anfang. Passt die Elternstellung selbst oder keine
+        /// Stellung der Linie, bleibt es beim Elternzug (-1).
+        /// </summary>
+        private static int TextAnchor(List<JsonMoveItemList> cluster, string branchFen, IReadOnlyList<string> anchorFens)
+        {
+            var first = cluster.Where(it => it.Key == "S").Select(SanTextOf).FirstOrDefault(r => r != "");
+            int? ord = first != null ? MoveOrder(first) : null;
+            if (!ord.HasValue || FenHasOrder(branchFen, ord.Value)) return -1;
+            for (int a = 0; a < anchorFens.Count; a++)
+                if (FenHasOrder(anchorFens[a], ord.Value)) return a;
+            return -1;
         }
 
         /// <summary>Phase 2: wo ist der Cluster eindeutig spielbar — ab der Elternstellung, ab der Hauptlinien-Stellung

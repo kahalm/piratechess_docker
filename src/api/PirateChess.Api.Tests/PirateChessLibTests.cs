@@ -863,6 +863,67 @@ public class PirateChessLibTests
         Assert.Contains("{4...Nc6 will be met with 5.Nc3}", pgn);
     }
 
+    // Echter Ausschnitt aus „Lifetime Repertoires: Giri's French Defense" (Prod, 2026-12-01): im Satz
+    // „…, then take on d5 with the queen" liefert Chessable „d5" als eigenen S-Eintrag. SanCandidates nahm
+    // ohne Linienangabe JEDEN Bauern zum Zielfeld — „d5" passte auf e4xd5, die Variante „(3...c5 {…} d5 {…})"
+    // stand roh im PGN, und jeder Leser brach dort mit einem illegalen Zug ab (44 von 526 Linien).
+    private const string GiriFrenchAfterNd2 = """
+        {"before":"rnbqkbnr\/ppp2ppp\/4p3\/3p4\/3PP3\/8\/PPP2PPP\/RNBQKBNR w KQkq d6 0 3","after":"rnbqkbnr\/ppp2ppp\/4p3\/3p4\/3PP3\/8\/PPPN1PPP\/R1BQKBNR b KQkq - 1 3","data":[{"key":"V","state":"","val":[{"key":"C","state":"","val":"This line has a reputation of being very solid and not all too pleasant to face, but if Black doesn't try to funk things up and sticks to the trusted main lines here, it is also quite harmless. As a kid, I used to suffer in"},{"key":"S","state":"","val":"3...Nf6"},{"key":"C","state":"","val":"@@StartBracket@@there are a few tricks down the road though, but if White knows his stuff - meh!@@EndBracket@@ and it was probably one of the reasons I gave up the French at some point. There are also players who try to confuse White with"},{"key":"S","state":"","val":"3...Be7"},{"key":"C","state":"","val":", which is simply very dubious and not to be recommended as a Lifetime repertoire. Instead, we should just play the trusted"},{"key":"S","state":"","val":"3...c5"},{"key":"C","state":"","val":", then take on"},{"key":"S","state":"","val":"d5"},{"key":"C","state":"","val":"with the queen and ask White what his point is."}],"line":false}]}
+        """;
+
+    [Fact]
+    public void GetVariationParts_SquareFromCommentText_IsNoPawnCapture_AndTextStaysWhole()
+    {
+        var game = new Game
+        {
+            Initial = StartFen,
+            Data =
+            [
+                new JsonMove { Id = 0, Move = 1, Col = "w", San = "e4" },
+                new JsonMove { Id = 1, Move = 1, Col = "b", San = "e6" },
+                new JsonMove { Id = 2, Move = 2, Col = "w", San = "d4" },
+                new JsonMove { Id = 3, Move = 2, Col = "b", San = "d5" },
+                new JsonMove { Id = 4, Move = 3, Col = "w", San = "Nd2", After = GiriFrenchAfterNd2.Trim() },
+                new JsonMove { Id = 5, Move = 3, Col = "b", San = "c5" },
+                new JsonMove { Id = 6, Move = 4, Col = "w", San = "exd5" },
+            ],
+        };
+
+        var pgn = game.GeneratePGN(noTrainingMove: true);
+
+        // Kein loses „d5" im Movetext: der Satz bleibt ganz im Kommentar, die Zugnummer „3...c5" darin auch
+        // (eine Variante, die nur den Hauptzug wiederholt, entsteht so nicht mehr).
+        Assert.DoesNotContain("} d5 {", pgn);
+        Assert.DoesNotContain("(3...c5", pgn);
+        Assert.Contains("{3...c5, then take on d5 with the queen and ask White what his point is.}", pgn);
+        // Die echten Alternativen bleiben anklickbar, und der Satz steht in Lesereihenfolge HINTER ihnen.
+        Assert.Matches(@"3\. Nd2 c5 \(\{[^}]*\} 3\.\.\.Nf6 .*\(3\.\.\.Be7 [^)]*trusted\}\) \{3\.\.\.c5, then take on d5", pgn);
+        Assert.Contains("4. exd5", pgn);
+    }
+
+    [Theory]
+    // Bauer ohne Linienangabe = Zug auf DERSELBEN Linie, nie ein Schlag.
+    [InlineData("rnbqkbnr/pp3ppp/4p3/2pp4/3PP3/8/PPPN1PPP/R1BQKBNR w KQkq - 0 4", "d5", false)]
+    [InlineData("rnbqkbnr/pp3ppp/4p3/2pp4/3PP3/8/PPPN1PPP/R1BQKBNR w KQkq - 0 4", "exd5", true)]
+    [InlineData("rnbqkbnr/pp3ppp/4p3/2pp4/3PP3/8/PPPN1PPP/R1BQKBNR w KQkq - 0 4", "ed5", true)]
+    [InlineData(StartFen, "e4", true)]
+    public void GetVariationParts_PawnTokenNeedsMatchingOriginFile(string fen, string san, bool playable)
+    {
+        string after = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            before = fen,
+            after = "",
+            data = new object[] { new { key = "V", val = new object[] { new { key = "S", val = san } } } },
+        });
+        var game = new Game { Initial = fen, Data = [ new JsonMove { Id = 0, Move = 4, Col = "w", San = "Nf3", After = after } ] };
+        if (fen == StartFen) game.Data[0].Move = 1;
+
+        var pgn = game.GeneratePGN(noTrainingMove: true);
+
+        Assert.Equal(playable, pgn.Contains($"({san})"));
+        if (!playable) Assert.Contains($"{{{san}}}", pgn);
+    }
+
     // ---- PGN-Escaping: Sonderzeichen aus Chessable-Texten ------------------
     // Kapitel-/Linienname mit " zerlegte den Tag-Wert (`[Event "The "Catalan" Setup"]`) → ungültiger
     // Header, den der rookhub-Import falsch bzw. gar nicht liest.

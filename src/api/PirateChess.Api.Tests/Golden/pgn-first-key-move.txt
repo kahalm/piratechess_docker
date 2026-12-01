@@ -27,7 +27,7 @@ willkommen zum ersten Kapitel. Es gibt nichts, wenn er 2.d4 spielen kann. Alles 
 [ChessableOid "4711"]
 [ChessableColor "white"]
 
-{[%tqu "En","find the move","","","d3d6","",10]} 16. Qxd6 (16.N3e4 Bf5 17.Nxb7) (16.N5e4 Bf5) 16... Qxd6 {16.Ne4 is a better try, although we have full compensation after Bf5.} 17. Rxd6 {[%csl Rd6]} *
+{[%tqu "En","find the move","","","d3d6","",10]} 16. Qxd6 (16.N3e4 Bf5 17.Nxb7) {16.Ne4 is a better try, although we have full compensation after Bf5.} (16.N5e4 Bf5) 16... Qxd6 17. Rxd6 {[%csl Rd6]} *
 
 
 [Event "Sizilianisch"]

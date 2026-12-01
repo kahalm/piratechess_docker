@@ -34,10 +34,14 @@ namespace piratechess_lib
             string s = (san ?? string.Empty).TrimEnd('+', '#', '!', '?');
             int backRank = game.WhoseTurn == Player.White ? 1 : 8;
 
-            if (s is "O-O" or "0-0")
-                return [new Move(new Position(ChessDotNet.File.E, backRank), new Position(ChessDotNet.File.G, backRank), game.WhoseTurn)];
-            if (s is "O-O-O" or "0-0-0")
-                return [new Move(new Position(ChessDotNet.File.E, backRank), new Position(ChessDotNet.File.C, backRank), game.WhoseTurn)];
+            // Rochade nur, wenn sie hier LEGAL ist: ohne Prüfung wurde „13...O-O-O" aus einem Autorensatz zur
+            // Variante, obwohl der Springer auf e6 das Feld d8 deckt — im PGN ein illegaler Zug (Giri's Najdorf).
+            if (s is "O-O" or "0-0" or "O-O-O" or "0-0-0")
+            {
+                var castle = new Move(new Position(ChessDotNet.File.E, backRank),
+                    new Position(s.Length > 3 ? ChessDotNet.File.C : ChessDotNet.File.G, backRank), game.WhoseTurn);
+                return game.IsValidMove(castle) ? [castle] : [];
+            }
 
             char? promo = null;
             int eqIdx = s.IndexOf('=');
@@ -54,12 +58,18 @@ namespace piratechess_lib
             bool isPawn = !char.IsUpper(s[0]);
             if (isPawn)
             {
-                char? srcFile = s.Length >= 4 ? s[0] : (char?)null;
+                // Ausgangslinie des Bauern: beim Schlag die genannte („exd5", „ed5"), sonst die Ziellinie.
+                // Früher galt ohne Linienangabe JEDER Bauer, der das Zielfeld erreicht — „d5" passte damit auch
+                // auf den Schlag e4xd5. Ein Satzwort aus Chessables Kommentar („…, then take on d5 with the
+                // queen") wurde so zum Varianten-Zug, stand aber roh als „d5" im PGN: für jeden Leser ein
+                // illegaler Zug, die Partie brach dort ab (gemeldet 2026-12-01, Giri's French, 44 Linien).
+                char? srcFile = s.Length >= 3 ? s[0] : (char?)null;
+                char originFile = srcFile ?? char.ToLower(s[^2]);
                 foreach (var vm in validMoves)
                 {
                     if (vm.NewPosition.File != destFile || vm.NewPosition.Rank != destRank) continue;
                     if (game.GetPieceAt(vm.OriginalPosition) is not Pawn) continue;
-                    if (srcFile.HasValue && char.ToLower(vm.OriginalPosition.File.ToString()[0]) != srcFile.Value) continue;
+                    if (char.ToLower(vm.OriginalPosition.File.ToString()[0]) != originFile) continue;
                     return [promo.HasValue
                         ? new Move(vm.OriginalPosition, vm.NewPosition, game.WhoseTurn, promo.Value)
                         : vm];

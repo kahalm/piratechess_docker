@@ -74,6 +74,19 @@ public class PirateChessLibSanTests
     }
 
     [Theory]
+    // Giri's Najdorf (Prod, 2026-12-01): „13...O-O-O" aus einem Autorensatz, der Springer auf e6 deckt d8 —
+    // früher wurde die Rochade ungeprüft zur Variante und stand als illegaler Zug im PGN.
+    [InlineData("r3k2r/1p2bpp1/p1npNn2/q3p3/4P3/2N1B2P/PPP2P2/R2QKBR1 b Qkq - 0 13", "O-O-O", false)]
+    [InlineData("r3k2r/1p2bpp1/p1np1n2/q3p3/4P3/2N1B2P/PPP2P2/R2QKBR1 b Qkq - 0 13", "O-O-O", true)]
+    [InlineData("r3k2r/1p2bpp1/p1npNn2/q3p3/4P3/2N1B2P/PPP2P2/R2QKBR1 b Qkq - 0 13", "O-O", false)]   // e6 deckt auch f8
+    public void GeneratePgn_VariationCastling_OnlyWhenLegal(string branchFen, string san, bool playable)
+    {
+        var pgn = VariationPgn(branchFen, san);
+        Assert.Equal(playable, pgn.Contains($"({san})"));
+        if (!playable) Assert.Contains($"{{{san}}}", pgn);
+    }
+
+    [Theory]
     // branchFen mit Weiß am Zug, Variante wandelt auf Reihe 1 um (nur Schwarz wandelt dort) → originRank 0
     [InlineData("4k3/8/8/8/8/8/8/4K3 w - - 0 1", "1. e1=Q")]
     // branchFen mit Schwarz am Zug, Variante wandelt auf Reihe 8 um (nur Weiß wandelt dort) → originRank 9
