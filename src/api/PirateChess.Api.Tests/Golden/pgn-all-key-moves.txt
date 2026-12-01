@@ -5,8 +5,10 @@ errors=0
 [Round "002.002"]
 [White "3.e5 c5"]
 [Black "Golden"]
+[SetUp "1"]
 [FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]
 [Result "*"]
+[PlyCount "7"]
 [ChessableOid "20733162"]
 [ChessableColor "white"]
 
@@ -18,8 +20,10 @@ willkommen zum ersten Kapitel. Es gibt nichts, wenn er 2.d4 spielen kann. Alles 
 [Round "002.003"]
 [White "KID 16.Dxd6"]
 [Black "Golden"]
+[SetUp "1"]
 [FEN "r2q2k1/pp2rpb1/2np2pp/2N5/2P5/2NQ2Pb/PP2PP1P/R1BR2K1 w - - 3 16"]
 [Result "*"]
+[PlyCount "3"]
 [ChessableOid "4711"]
 [ChessableColor "white"]
 
@@ -30,8 +34,10 @@ willkommen zum ersten Kapitel. Es gibt nichts, wenn er 2.d4 spielen kann. Alles 
 [Round "003.002"]
 [White "1...c5"]
 [Black "Golden"]
+[SetUp "1"]
 [FEN "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1"]
 [Result "*"]
+[PlyCount "3"]
 [ChessableOid "815"]
 [ChessableColor "black"]
 
@@ -42,10 +48,26 @@ willkommen zum ersten Kapitel. Es gibt nichts, wenn er 2.d4 spielen kann. Alles 
 [Round "003.003"]
 [White "Info"]
 [Black "Golden"]
+[SetUp "1"]
 [FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]
 [Result "*"]
+[PlyCount "2"]
 [ChessableOid "816"]
 [ChessableColor "white"]
 
 {[%info]} 1. d4 Nf6 *
+
+
+[Event "Sizilianisch"]
+[Round "003.004"]
+[White "Karpov,A"]
+[Black "Golden"]
+[SetUp "1"]
+[FEN "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"]
+[Result "0-1"]
+[PlyCount "9"]
+[ChessableOid "817"]
+[ChessableColor "black"]
+
+1. e4 c5 2. Nf3 e6 3. d4 cxd4 4. Nxd4 a6 5. Qg4 {Weiß gibt auf.} 0-1
 

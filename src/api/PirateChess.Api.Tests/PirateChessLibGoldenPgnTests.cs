@@ -26,8 +26,10 @@ public class PirateChessLibGoldenPgnTests
         object[]? draws = null)
         => new { id, move, col, san, isKey, before, after, draws = draws ?? [] };
 
-    private static string Line(string initial, string color, int isInfo, object[] moves, object? softFail = null)
-        => Json(new { game = new { initial, color, isInfo, data = moves, softFail } });
+    private static string Line(string initial, string color, int isInfo, object[] moves, object? softFail = null, string? result = null)
+        => result is null
+            ? Json(new { game = new { initial, color, isInfo, data = moves, softFail } })
+            : Json(new { game = new { initial, color, isInfo, data = moves, softFail, result } });
 
     private static string ExportFormLine()
     {
@@ -91,6 +93,15 @@ public class PirateChessLibGoldenPgnTests
     private static string InfoLine()
         => Line(StartFen, "white", 1, [ Move(0, 1, "w", "d4", isKey: true), Move(1, 1, "b", "Nf6") ]);
 
+    // Musterpartie (Chessable „result" = „0-1"): Ergebnis in Header UND Movetext (gemeldet 2026-12-01, ChessBase 18).
+    private static string ModelGameLine()
+        => Line(StartFen, "black", 0,
+        [
+            Move(0, 1, "w", "e4"), Move(1, 1, "b", "c5"), Move(2, 2, "w", "Nf3"), Move(3, 2, "b", "e6"),
+            Move(4, 3, "w", "d4"), Move(5, 3, "b", "cxd4"), Move(6, 4, "w", "Nxd4"), Move(7, 4, "b", "a6"),
+            Move(8, 5, "w", "Qg4", after: Json(new { data = new object[] { new { key = "C", val = "Weiß gibt auf." } } })),
+        ], result: "0-1");
+
     private static RestResponseCourse Course()
     {
         var course = new RestResponseCourse { CourseJsonContent = "{\"course\":{\"data\":[{\"id\":1},{\"id\":2}]}}" };
@@ -102,10 +113,11 @@ public class PirateChessLibGoldenPgnTests
         ch1.ResponseLineList.Add(new RestResponseLine { Oid = 4711, LineJsonContent = KidLine() });
         var ch2 = new RestResponseChapter
         {
-            ChapterJsonContent = "{\"list\":{\"name\":\"Sizilianisch\",\"title\":\"Golden\",\"data\":[{\"id\":815,\"name\":\"1...c5\"},{\"id\":816,\"name\":\"Info\"}]}}",
+            ChapterJsonContent = "{\"list\":{\"name\":\"Sizilianisch\",\"title\":\"Golden\",\"data\":[{\"id\":815,\"name\":\"1...c5\"},{\"id\":816,\"name\":\"Info\"},{\"id\":817,\"name\":\"Karpov,A\"}]}}",
         };
         ch2.ResponseLineList.Add(new RestResponseLine { Oid = 815, LineJsonContent = BlackStartLine() });
         ch2.ResponseLineList.Add(new RestResponseLine { Oid = 816, LineJsonContent = InfoLine() });
+        ch2.ResponseLineList.Add(new RestResponseLine { Oid = 817, LineJsonContent = ModelGameLine() });
         course.ChapterList.Add(ch1);
         course.ChapterList.Add(ch2);
         return course;
@@ -143,5 +155,10 @@ public class PirateChessLibGoldenPgnTests
         Assert.Contains("[%alt e5 c5]", none);
         Assert.Contains("1... c5", none);
         Assert.Contains("[%tqu", File.ReadAllText(GoldenPath("first-key-move")));
+        Assert.Contains("[White \"Karpov,A\"]", none);                            // Musterpartie (2026-12-01)
+        Assert.Contains("[Result \"0-1\"]\n[PlyCount \"9\"]", none);
+        Assert.Contains("5. Qg4 {Weiß gibt auf.} 0-1", none);
+        Assert.Contains("[Result \"*\"]\n[PlyCount \"7\"]", none);              // Linie 3.e5 c5 4.b4: 7 Halbzüge, ohne Varianten
+        Assert.Contains("[SetUp \"1\"]\n[FEN ", none);
     }
 }

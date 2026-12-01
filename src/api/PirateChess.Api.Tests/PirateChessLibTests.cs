@@ -291,7 +291,7 @@ public class PirateChessLibTests
 
         Assert.All(lines.Where(l => l.TrimStart().StartsWith('[')), l => Assert.Equal(l.TrimStart(), l));
         Assert.DoesNotContain(lines, l => l.Length > 0 && string.IsNullOrWhiteSpace(l));
-        Assert.Contains("[Result \"*\"]\n[ChessableOid \"73000253\"]", pgn);
+        Assert.Contains("[Result \"*\"]\n[PlyCount \"2\"]\n[ChessableOid \"73000253\"]", pgn);
         if (color != "")
             Assert.Contains("[ChessableOid \"73000253\"]\n[ChessableColor \"white\"]\n\n", pgn);
     }
@@ -747,6 +747,83 @@ public class PirateChessLibTests
 
         Assert.Contains("1. e4 *", pgn);
         Assert.Equal(1, CountOf(pgn, "1. e4 *"));    // genau EIN Marker, am Ende des Movetexts
+    }
+
+    // ---- Ergebnis + Halbzugzahl (gemeldet 2026-12-01, ChessBase 18, Desktop 0.38) ----
+    // Spalte „Result" zeigte bei den Musterpartien „Line" (= „*") statt 0-1, „Moves" blieb überall leer.
+    private static string PgnForSingleLine(string lineJson)
+    {
+        var course = OneChapterCourse(
+            "{\"list\":{\"name\":\"Model Games\",\"title\":\"T\",\"data\":[{\"id\":10,\"name\":\"Karpov,A\"}]}}", lineJson);
+        return new PirateChessLib { restResponseCourse = course, NoTrainingMove = true }.GetCourse("1", useLocalData: true).Item1;
+    }
+
+    private static string ModelGameJson(string resultJson)
+        => "{\"game\":{\"initial\":\"" + StartFen + "\",\"color\":\"black\",\"result\":" + resultJson + ",\"data\":["
+           + "{\"id\":0,\"move\":1,\"col\":\"w\",\"san\":\"e4\"},{\"id\":1,\"move\":1,\"col\":\"b\",\"san\":\"c5\"},"
+           + "{\"id\":2,\"move\":2,\"col\":\"w\",\"san\":\"Nf3\"}]}}";
+
+    [Theory]
+    [InlineData("\"0-1\"", "0-1")]
+    [InlineData("\"1-0\"", "1-0")]
+    [InlineData("\"1/2-1/2\"", "1/2-1/2")]
+    [InlineData("\"½-½\"", "1/2-1/2")]
+    [InlineData("\"*\"", "*")]
+    [InlineData("null", "*")]
+    [InlineData("\"\"", "*")]
+    [InlineData("\"0-1\\n[Event x]\"", "*")]   // nichts Fremdes in Header/Movetext
+    [InlineData("3", "*")]                         // unerwarteter Typ: Linie bleibt lesbar
+    public void GetCourse_ModelGame_ResultFromChessable_HeaderEqualsMarker(string resultJson, string expected)
+    {
+        var pgn = PgnForSingleLine(ModelGameJson(resultJson));
+
+        Assert.Contains($"[Result \"{expected}\"]\n[PlyCount \"3\"]", pgn);
+        Assert.Contains($"2. Nf3 {expected}", pgn);
+        Assert.Equal(1, CountOf(pgn, "[Result "));
+    }
+
+    [Fact]
+    public void GetCourse_LineWithoutResultField_StaysStar()
+    {
+        var pgn = PgnForSingleLine(TwoMoveLine("white"));
+
+        Assert.Contains("[Result \"*\"]", pgn);
+        Assert.Contains("11. Bg5 *", pgn);
+    }
+
+    [Fact]
+    public void GetCourse_FenHeader_HasSetUp_EmptyFenOmitted()
+    {
+        Assert.Contains($"\n[SetUp \"1\"]\n[FEN \"{StartFen}\"]\n[Result", PgnForSingleLine(ModelGameJson("\"0-1\"")));
+
+        var noFen = PgnForSingleLine("{\"game\":{\"initial\":\"\",\"data\":[{\"id\":0,\"move\":1,\"san\":\"e4\"}]}}");
+        Assert.DoesNotContain("[FEN", noFen);
+        Assert.DoesNotContain("[SetUp", noFen);
+        Assert.Contains("[PlyCount \"1\"]", noFen);
+    }
+
+    // PlyCount zählt nur die Hauptlinie: keine Varianten, Kommentare, Zugnummern oder Null-Züge.
+    [Fact]
+    public void GetCourse_PlyCount_CountsMainlineOnly()
+    {
+        const string afterE4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1";
+        var line = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            game = new
+            {
+                initial = StartFen, color = "white", result = "*",
+                data = new object[]
+                {
+                    new { id = 0, move = 1, col = "w", san = "e4", after = AfterWithV(StartFen, ("S", "1.d4"), ("S", "d5"), ("C", "auch gut 2.c4")) },
+                    new { id = 1, move = 1, col = "b", san = "e5", after = "" },
+                    new { id = 2, move = 2, col = "w", san = "--", after = "" },
+                },
+            },
+        });
+        var pgn = PgnForSingleLine(line);
+
+        Assert.Contains("(1.d4 d5", pgn);
+        Assert.Contains("[PlyCount \"2\"]", pgn);
     }
 
     // Eine Verweis-Notiz mit Zugnummer („4...Sc6 5.Sc3 …") ist von der Elternstellung aus ZUFÄLLIG legal

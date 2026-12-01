@@ -9,6 +9,14 @@
         public string Initial { get; set; } = string.Empty;
         public string Color { get; set; } = string.Empty;
         public int IsInfo { get; set; }
+        /// <summary>Chessable „result" der Linie: „*" bei Repertoire-Linien, bei Musterpartien das echte Ergebnis
+        /// („1-0", „0-1", „1/2-1/2"). Als JsonElement gelesen, damit ein unerwarteter Typ (Zahl, Objekt) nicht die
+        /// ganze Linie unlesbar macht; fürs PGN über <see cref="PgnResult"/>.</summary>
+        public System.Text.Json.JsonElement Result { get; set; }
+
+        /// <summary>PGN-Ergebnis der Linie („1-0", „0-1", „1/2-1/2" oder „*"), siehe <see cref="PgnGameTags.NormalizeResult"/>.</summary>
+        public string PgnResult => PgnGameTags.NormalizeResult(
+            Result.ValueKind == System.Text.Json.JsonValueKind.String ? Result.GetString() : null);
         /// <summary>Chessable „softFail" — geduldete Alternativzüge je Vollzug/Seite (siehe SoftFailEntry).</summary>
         public List<SoftFailEntry>? SoftFail { get; set; }
         /// <summary>Anzahl kollidierter Move-Ids beim letzten <see cref="GeneratePGN"/>-Lauf (korrupte

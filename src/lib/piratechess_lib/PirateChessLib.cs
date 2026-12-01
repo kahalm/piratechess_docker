@@ -363,20 +363,28 @@ namespace piratechess_lib
                 // beginnen (und eine Leerzeichen-Zeile folgen). rookhubs Viewer erkannte die eingerückte Zeile nicht
                 // als Header, zählte „[ChessableColor "white"]" als zwei Züge und hängte jeden Kommentar zwei
                 // Halbzüge zu spät an (gemeldet 2026-11-10).
-                // Der Movetext endet mit dem ERGEBNIS-Marker. PGN verlangt ihn (hier immer „*" — eine
+                // Der Movetext endet mit dem ERGEBNIS-Marker. PGN verlangt ihn (bei Linien „*" — eine
                 // Chessable-Linie ist keine beendete Partie); ohne ihn melden strenge Leser eine
                 // unvollständige Partie, und ChessBase zeigt die letzte Variante an der Stelle, wo das
                 // Ergebnis stehen müsste (vom Nutzer gemeldet 2026-10-09).
+                // Ergebnis aus Chessables „result" (Musterpartien: 1-0/0-1/1/2-1/2, Repertoire-Linien: „*") — Header
+                // und Marker am Ende des Movetexts sind derselbe Wert. [PlyCount] = Halbzüge der Hauptlinie: ohne ihn
+                // blieb in ChessBase 18 die Spalte „Moves" leer (gemeldet 2026-12-01). [SetUp "1"] gehört laut PGN-
+                // Standard zu jedem [FEN]; ein leeres [FEN ""] (Ersatzzug für leere Kapitel ab Grundstellung) entfällt.
+                var result = game?.Game?.PgnResult ?? "*";
+                var plyCount = PgnGameTags.CountMainlinePlies(pgn);
+                var fenTags = string.IsNullOrWhiteSpace(pgnHeader.FEN) ? ""
+                    : $"\n[SetUp \"1\"]\n[FEN \"{EscapeHeader(pgnHeader.FEN)}\"]";
                 _ = (_pgn?.Append($"""
 
                         [Event "{EscapeHeader(pgnHeader.Event)}"]
                         [Round "{pgnHeader.Round:000}.{pgnHeader.Subround:000}"]
                         [White "{EscapeHeader(pgnHeader.White)}"]
-                        [Black "{EscapeHeader(pgnHeader.Black)}"]
-                        [FEN "{EscapeHeader(pgnHeader.FEN)}"]
-                        [Result "*"]{oidTag}{colorTag}
+                        [Black "{EscapeHeader(pgnHeader.Black)}"]{fenTags}
+                        [Result "{result}"]
+                        [PlyCount "{plyCount}"]{oidTag}{colorTag}
 
-                        {pgn}*
+                        {pgn}{result}
 
 
                         """));
