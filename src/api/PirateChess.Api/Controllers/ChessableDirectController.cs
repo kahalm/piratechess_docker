@@ -234,6 +234,21 @@ public class ChessableDirectController : ControllerBase
             ? Ok(new { cached = await _rawCache.ExistsAsync(bid, ct) })
             : BadRequest(new { message = "Invalid bid" });
 
+    /// <summary>
+    /// Video-Angaben eines gecachten Kurses (Vimeo-Nummer, ungefähre Dauer, Abschnitte je Kapitel), nur aus dem Kurs-Cache und
+    /// nur lesend — nie ein Chessable-Abruf. Nicht gecacht → <c>found: false</c>. Der Cache ist über alle Nutzer geteilt: wer
+    /// die Nummern sehen darf, prüft rookhub (über <c>cachedAt</c> gegen die eigenen Importe des Nutzers).
+    /// </summary>
+    [HttpGet("course/{bid}/videos")]
+    public async Task<IActionResult> CourseVideos(string bid, [FromServices] CourseVideoReader videos, CancellationToken ct)
+    {
+        if (!IsValidBid(bid)) return BadRequest(new { message = "Invalid bid" });
+        var index = await videos.ReadAsync(bid, ct);
+        return Ok(index is null
+            ? new DirectCourseVideosResponse(false, null, null, null, [])
+            : new DirectCourseVideosResponse(true, index.CachedAt, index.CourseName, index.Owned, index.Chapters));
+    }
+
     /// <summary>Wartung/Force-Refresh: verwirft die gecachten Rohdaten eines Kurses (Struktur + Linien),
     /// damit der nächste Abruf ihn wirklich neu von Chessable holt. Ohne das bedient jeder Cache-Treffer
     /// dauerhaft den Stand des Erst-Imports — Kurs-Updates des Autors kämen nie an.</summary>

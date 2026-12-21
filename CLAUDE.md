@@ -57,6 +57,9 @@ haben keinen Aufrufer mehr: die Registrierung ist standardmaessig aus
   Argumente/Fingerprint in `ChessableCurlArgs`, reine Antwort-Klassifikation in `ChessableResponseClassifier`.
 - Caches: `RawCourseCache` (Kurs + Kapitel), `RawLineCache` (dauerhafter Linien-Cache, nie loeschen, nur
   als ungueltig markieren).
+- `CourseVideoReader` (`GET /api/chessable/direct/course/{bid}/videos`): Video-Angaben (Vimeo-Nummer aus getCourse `videoProviderId`,
+  Dauer `vTotal`, Abschnitte aus getList) aus dem Kurs-Cache, NUR lesend, ohne Linien und ohne Selbstheilung. Die Zugriffspruefung
+  (nur wer den Kurs selbst geholt hat) macht rookhub anhand von `cachedAt`.
 - `ChessableRawResponses` (Audit, gzip+Base64) ist zugleich die einzige Quelle der Kurs-/Kapitelstruktur fuer
   `RawCourseReconstructor` (BOOK_NOT_OWNED-Kurse). `RawResponseRetentionService` loescht nach
   `ChessableRawResponses:RetentionDays` (Default 14): das Fenster ist die Frist fuer die Rekonstruktion.

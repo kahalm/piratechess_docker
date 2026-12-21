@@ -61,6 +61,9 @@ public record DirectLineDebugResponse(int Oid, string Uid, bool Ok, int Bytes, l
 // Leichte Vorab-Schätzung (ohne tiefen Abruf): Gesamt-Linienzahl eines Kurses. Cached=true → aus dem
 // Rohdaten-Cache (kein Chessable-Call); sonst aus einem einzelnen getCourse?includeVariations.
 public record DirectCourseInfoResponse(string Bid, int TotalLines, bool Cached);
+/// <summary>Video-Angaben eines gecachten Kurses (<c>GET course/{bid}/videos</c>).</summary>
+public record DirectCourseVideosResponse(bool Found, DateTime? CachedAt, string? CourseName, bool? Owned,
+    List<PirateChess.Api.Services.CourseVideoChapter> Chapters);
 public record DirectCourseProgressResponse(
     string Status,
     int ChaptersDone,

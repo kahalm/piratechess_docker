@@ -119,6 +119,7 @@ builder.Services.AddSingleton<CourseFetchJobStore>();
 builder.Services.AddSingleton<RawCourseCache>();
 builder.Services.AddSingleton<RawCourseReconstructor>();
 builder.Services.AddSingleton<RawLineCache>();
+builder.Services.AddSingleton<CourseVideoReader>();
 builder.Services.AddSingleton<CourseDataProvider>();
 builder.Services.AddSingleton<CourseFetchJobRunner>();
 builder.Services.AddSingleton<BrowserCourseParseService>();
