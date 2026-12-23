@@ -30,7 +30,7 @@
   `Vpn__RotateOnBlock`, Delays) stehen nur dort.
 - DB: eigene Datenbank in der gemeinsamen rookhub-MariaDB, angelegt vom `init-db.sh` des Stacks; Schema per
   EF-Migrationen beim Start. Logs: gemeinsames Elasticsearch (Index `piratechess-logs-*` bzw. `piratechess-dev-logs-*`).
-- Deploy: Push auf master -> `:dev`, vX.Y.Z-Tag auf master -> `:latest`; Watchtower zieht nachts.
+- Deploy: Push auf master -> `:dev`, vX.Y.Z-Tag auf master -> `:latest`; live erst nach einem Pull im Stack (Watchtower laeuft nicht mehr).
 - Die Repo-Dateien `docker-compose.yml` (+ `docker-compose.override.yml` mit `dotnet watch`), `.env.example` und
   `gluetun-auth.toml` sind nur ein Beispiel fuer die lokale Entwicklung (eigener Tunnel, eigene DB, Ports an
   127.0.0.1, gluetun-Control ohne Key). Eine eigene Prod-Compose gibt es im Repo bewusst nicht mehr.
