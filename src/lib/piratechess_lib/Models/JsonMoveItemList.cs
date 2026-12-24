@@ -29,7 +29,8 @@ namespace piratechess_lib
 
                     // Teile EINES Eintrags (Text, Zugverweis, Text …) sind fortlaufender Text → Leerzeichen,
                     // kein Zeilenumbruch (sonst stand z. B. „… dass er\n2.d4\nspielen kann" im Kommentar).
-                    comment = string.Join(" ", innerList.Select(x => x.CommentAfter) ?? [""]);
+                    // Jedes Teil ist schon bereinigt; ein zweiter Clean zerstörte die erzeugten [%csl]/[%cal]-Marken.
+                    return CommentText.JoinCleaned(innerList.Select(x => x.CommentAfter));
                 }
                 else
                 {
@@ -58,7 +59,7 @@ namespace piratechess_lib
                 {
                     List<string>? innerList = JsonSerializer.Deserialize<List<JsonMoveItemList>>(Val.Value, options: Options.GetOptions())?.Select(x => x.CommentAfter).ToList();
 
-                    comment = string.Join(" ", innerList ?? [""]);
+                    return CommentText.JoinCleaned(innerList ?? [""]);
                 }
                 else
                 {

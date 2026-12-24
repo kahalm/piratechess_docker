@@ -6,8 +6,17 @@ namespace piratechess_lib
     /// Aus <c>JsonMoveItemList</c> herausgelöst (Zerlegung Z48).</summary>
     internal static partial class CommentText
     {
+        /// <summary>Platzhalter für die Klammern geprüfter [%csl]/[%cal]-Marken, solange Clean fremde eckige Klammern ersetzt
+        /// (zwei Zeichen aus dem privaten Unicode-Bereich).</summary>
+        private const char OpenMark = (char)0xE000, CloseMark = (char)0xE001;
+
+        /// <summary>Bereinigt EIN Textstück aus der Chessable-Antwort. Nicht auf ein Ergebnis von <see cref="Clean"/> anwenden — die
+        /// darin erzeugten [%csl]/[%cal]-Marken würden zu runden Klammern; Teile fügt <see cref="JoinCleaned"/> zusammen.</summary>
         internal static string Clean(string comment)
         {
+            comment = comment.Replace(OpenMark, ' ').Replace(CloseMark, ' ');
+            comment = AltDelimiterRegex().Replace(comment, "@@$1@@");
+            comment = ResolveDrawings(comment, OpenMark, CloseMark);
             comment = comment.Replace("@@StartBracket@@", "(").Replace("@@EndBracket@@", ")");
             comment = findFenTags().Replace(comment, "");
             // Absatz-Grenzen (Zeilenumbruch, Zitat-/Überschrift-Block, Block-HTML) werden zu einem Leerzeichen, nicht
@@ -18,6 +27,9 @@ namespace piratechess_lib
             comment = comment.Replace("@@LinkStart@@", "").Replace("@@LinkEnd@@", "");
             comment = comment.Replace("@@SANStart@@", "").Replace("@@SANEnd@@", "");
             comment = comment.Replace("@@HeaderStart@@", " ").Replace("@@HeaderEnd@@", " ");
+            // Zuletzt, was nicht exakt geschrieben war („…html)LinkEnd@@@@.“, „@@StartBracket@Nf1“), und die Klammern
+            // @@StartSquare@@…@@EndSquare@@ um normalen Text.
+            comment = LooseMarkerRegex().Replace(comment, MarkerReplacement);
             comment = findBlockTags().Replace(comment, " ");
             comment = comment.Replace("</strong>", "").Replace("<strong>", "");
             comment = comment.Replace("</bold>", "").Replace("<bold>", "");
@@ -36,6 +48,7 @@ namespace piratechess_lib
             // Zeilenumbruch verbunden, „[Event" stünde dann sogar am Zeilenanfang. Die selbst erzeugten Marker
             // kommen erst in GeneratePGN dazu, NACH dieser Ersetzung, und bleiben unberührt.
             comment = comment.Replace('[', '(').Replace(']', ')');
+            comment = comment.Replace(OpenMark, '[').Replace(CloseMark, ']');
 
             // Leerraum wie im Chessable-Export: Chessable schreibt Absätze als „ <br/><br/> ", und entfernte
             // FEN-Marker hinterlassen Leerzeichen am Rand — sonst doppelte Leerzeichen und „Zugfolge }".
@@ -43,6 +56,59 @@ namespace piratechess_lib
 
             return comment;
         }
+
+        /// <summary>Fügt schon bereinigte Teile EINES Eintrags (Text, Zugverweis, Text …) zu fortlaufendem Text zusammen.</summary>
+        internal static string JoinCleaned(IEnumerable<string> parts)
+            => findWhitespace().Replace(string.Join(" ", parts), " ").Trim();
+
+        /// <summary>Platzhalter-Namen von Chessable — ausgeschrieben, weil sie verschieden aufgebaut sind (LinkStart, aber StartBracket).</summary>
+        private const string MarkerNames = "StartBracket|EndBracket|StartSquare|EndSquare|LinkStart|LinkEnd|SANStart|SANEnd|HeaderStart|HeaderEnd|"
+            + "StartBlockQuote|EndBlockQuote|StartFEN|EndFEN|StartCAL|EndCAL";
+
+        /// <summary>Feldmarkierungen/Pfeile: <c>@@StartSquare@@%csl Gc4,Gd4@@EndSquare@@</c> (Chessable schreibt auch <c>%c@l</c>) und
+        /// <c>@@StartCAL@@%cal Ge1b4@@EndCAL@@</c> → <c>[%csl …]</c>/<c>[%cal …]</c>, mit <paramref name="open"/>/<paramref name="close"/>
+        /// als Klammern. Übernommen werden nur Einträge aus Farbe G/R/B/Y und gültigen Feldern, neu zusammengesetzt; ohne
+        /// gültigen Eintrag (auch <c>%mdl</c>, <c>%emt</c> …) entfällt die Marke. So kann daraus nie ein Tag oder anderes Kommando werden.</summary>
+        private static string ResolveDrawings(string comment, char open, char close)
+            => DrawingRegex().Replace(comment, m =>
+            {
+                if (m.Groups["cmd"].Value.ToLowerInvariant() is not ("csl" or "cal" or "c@l")) return "";
+                var squares = new List<string>();
+                var arrows = new List<string>();
+                foreach (var raw in m.Groups["args"].Value.Split(','))
+                {
+                    var e = DrawingEntryRegex().Match(raw.Trim());
+                    if (!e.Success) continue;
+                    var entry = e.Groups[1].Value.ToUpperInvariant() + e.Groups[2].Value.ToLowerInvariant();
+                    (e.Groups[2].Length == 2 ? squares : arrows).Add(entry);
+                }
+                return (arrows.Count > 0 ? $"{open}%cal {string.Join(",", arrows)}{close}" : "")
+                     + (squares.Count > 0 ? $"{open}%csl {string.Join(",", squares)}{close}" : "");
+            });
+
+        /// <summary>Ersatz für einen übrig gebliebenen oder verstümmelten Platzhalter („LinkEnd@@@@“, „@@StartBracket@“).</summary>
+        private static string MarkerReplacement(Match m) => m.Groups["name"].Value.ToLowerInvariant() switch
+        {
+            "startbracket" or "startsquare" => "(",
+            "endbracket" or "endsquare" => ")",
+            "startblockquote" or "endblockquote" or "headerstart" or "headerend" => " ",
+            _ => "",
+        };
+
+        /// <summary>Zweite Schreibweise der Platzhalter: <c>îîStartBracketîî</c>.</summary>
+        [GeneratedRegex("îî(" + MarkerNames + ")îî", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex AltDelimiterRegex();
+
+        [GeneratedRegex(@"@@Start(?<kind>Square|CAL)@@\s*%(?<cmd>[a-z@]{1,8}?)(?:\s(?<args>(?:(?!@@).)*))?@@End\k<kind>@@", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline)]
+        private static partial Regex DrawingRegex();
+
+        [GeneratedRegex(@"\A([GRBY])((?:[a-h][1-8]){1,2})\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex DrawingEntryRegex();
+
+        /// <summary>Name nur zusammen mit mindestens einem @ bzw. îî davor oder dahinter — als bloßes Wort bleibt er stehen.</summary>
+        [GeneratedRegex("(?:@{1,8}|(?:îî){1,4})(?<name>" + MarkerNames + ")(?:@{1,8}|(?:îî){1,4})?|(?<name>" + MarkerNames + ")(?:@{1,8}|(?:îî){1,4})",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex LooseMarkerRegex();
 
         [GeneratedRegex(@"<\s*/?\s*(br|p|div|li|ul|ol|blockquote|h[1-6]|tr|td|table|hr)\b[^>]*>", RegexOptions.IgnoreCase)]
         private static partial Regex findBlockTags();

@@ -1367,4 +1367,59 @@ public class PirateChessLibTests
         Assert.Equal(1, CountOf(pgn, "[%cal"));
         Assert.Contains("{[%cal Ge2e4]see (%cal Rd2d4)(%csl Rd4) (%alt d4)}", pgn);
     }
+
+    // ---- Platzhalter in Kommentaren (@@StartSquare@@, @@StartCAL@@, verstümmelte Marken, HTML in „S“-Einträgen) ----
+    private static string CommentPgn(object val) => new Game
+    {
+        Initial = "",
+        Data = [ new JsonMove { Id = 0, Move = 1, San = "e4", Col = "w", After = Json(new { data = new object[] { new { key = "C", val } } }) } ],
+    }.GeneratePGN(noTrainingMove: true);
+
+    [Theory]
+    [InlineData("@@StartSquare@@%c@l Gc4,Gd4,Ge5,Gf4@@EndSquare@@ This move", "[%csl Gc4,Gd4,Ge5,Gf4] This move")]
+    [InlineData("@@StartSquare@@%csl gC4, Rd4@@EndSquare@@ This move", "[%csl Gc4,Rd4] This move")]
+    [InlineData("@@StartCAL@@%cal Ge1b4@@EndCAL@@ Pin", "[%cal Ge1b4] Pin")]
+    [InlineData("see @@StartSquare@@Postny@@EndSquare@@ here", "see (Postny) here")]
+    [InlineData("a @@StartSquare@@%mdl 4@@EndSquare@@ b", "a b")]
+    [InlineData("a @@StartSquare@@%csl Gc9,Xd4,Gd4@@EndSquare@@ b", "a [%csl Gd4] b")]
+    [InlineData("a @@StartSquare@@%csl Gd4][%tqu d4@@EndSquare@@ b", "a b")]
+    [InlineData("a @@StartSquare@@Event \"x\"@@EndSquare@@ b", "a (Event \"x\") b")]
+    [InlineData("(x/sicilian.html)LinkEnd@@@@. In any case", "(x/sicilian.html). In any case")]
+    [InlineData("the @@StartBracket@Nf1-Ne3 maneuver)", "the (Nf1-Ne3 maneuver)")]
+    [InlineData("an îîStartBracketîîoldîîEndBracketîî idea", "an (old) idea")]
+    [InlineData("the word LinkEnd stays", "the word LinkEnd stays")]
+    public void GeneratePGN_ChessablePlaceholders_ResolvedInComment(string raw, string expected)
+        => Assert.Equal($"1. e4 {{{expected}}} ", CommentPgn(raw));
+
+    [Fact]
+    public void GeneratePGN_CommentWithInternalBracketPlaceholder_CreatesNoTag()
+        => Assert.Equal("1. e4 {a Event \"x\" b} ", CommentPgn($"a {(char)0xE000}Event \"x\"{(char)0xE001} b"));
+
+    [Fact]
+    public void GeneratePGN_NestedCommentEntry_KeepsDrawingMark_StillNeutralizesForgedOnes()
+    {
+        var pgn = CommentPgn(new object[]
+        {
+            new { key = "C", val = "@@StartSquare@@%csl Gc4@@EndSquare@@ see" },
+            new { key = "S", val = "e4" },
+            new { key = "C", val = "[%tqu x] [ChessableOid \"9\"]" },
+        });
+
+        Assert.Equal("1. e4 {[%csl Gc4] see e4 (%tqu x) (ChessableOid \"9\")} ", pgn);
+    }
+
+    [Fact]
+    public void GetVariationPgn_UnplayableVariation_CleansTextInMoveEntries()
+    {
+        // „S“-Einträge mit Fließtext standen mit <strong> und der ganzen FEN im Kommentar (Prod, bid 185023/53985).
+        const string dirty = "13... <strong>Qa6</strong> is fine @@StartFEN@@x@@EndFEN@@";
+        Assert.Contains("{13... Qa6 is fine}", PgnForFirstMoveWithV(AfterWithVJson(StartFen, ("S", dirty))));
+
+        var nested = Json(new
+        {
+            before = StartFen, after = "",
+            data = new object[] { new { key = "V", state = "", val = new object[] { new { key = "V", state = "", val = new object[] { new { key = "S", state = "", val = dirty } } } } } },
+        });
+        Assert.Contains("{13... Qa6 is fine}", PgnForFirstMoveWithV(nested));
+    }
 }

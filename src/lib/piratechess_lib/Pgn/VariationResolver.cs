@@ -248,7 +248,7 @@ namespace piratechess_lib
             {
                 if (item.Key == "C") { string c = item.CommentAfter; if (c != "") AppendText(sb, c); }
                 else if (item.Key == "V") { string n = FlattenToText(item); if (n != "") AppendText(sb, n); }
-                else if (item.Key == "S") { string raw = SanTextOf(item); if (raw != "") AppendText(sb, raw); }
+                else if (item.Key == "S") { string raw = CommentText.Clean(SanTextOf(item)); if (raw != "") AppendText(sb, raw); }
             }
             return sb.ToString().Trim();
         }
@@ -367,7 +367,7 @@ namespace piratechess_lib
             {
                 if (it.Key == "S")
                 {
-                    string s = SanTextOf(it);
+                    string s = CommentText.Clean(SanTextOf(it));   // manche „S“-Einträge tragen Fließtext mit HTML/FEN-Marken
                     if (s != "") AppendText(sb, s);
                 }
                 else if (it.Key == "C") { string c = it.CommentAfter; if (c != "") AppendText(sb, c); }
