@@ -90,7 +90,7 @@ namespace piratechess_lib
         /// </summary>
         private static int TextAnchor(List<JsonMoveItemList> cluster, string branchFen, IReadOnlyList<string> anchorFens)
         {
-            var first = cluster.Where(it => it.Key == "S").Select(SanTextOf).FirstOrDefault(r => r != "");
+            var first = MoveTexts(cluster).FirstOrDefault();
             int? ord = first != null ? MoveOrder(first) : null;
             if (!ord.HasValue || FenHasOrder(branchFen, ord.Value)) return -1;
             for (int a = 0; a < anchorFens.Count; a++)
@@ -105,7 +105,7 @@ namespace piratechess_lib
             List<JsonMoveItemList> cluster, string branchFen, IReadOnlyList<string> anchorFens, List<RenderedCluster> rendered)
         {
             // Erst die Züge: eine Variante wird der Cluster nur, wenn JEDER Zug eindeutig spielbar ist.
-            var raws = cluster.Where(it => it.Key == "S").Select(SanTextOf).Where(r => r != "").ToList();
+            var raws = MoveTexts(cluster).ToList();
             bool hasNull = raws.Any(r => r.Contains("--"));
             int? ord = raws.Count > 0 ? MoveOrder(raws[0]) : null;
 
@@ -225,7 +225,14 @@ namespace piratechess_lib
                 }
                 else if (item.Key == "S")
                 {
-                    if (SanTextOf(item) == "") continue;
+                    string raw = RawTextOf(item);
+                    if (raw == "") continue;
+                    if (IsSideText(raw))
+                    {
+                        string text = CommentText.Clean(raw);
+                        if (text.Any(char.IsLetterOrDigit)) rc.Body.Add($"{{{text}}}");   // eine Klammer allein ist kein Kommentar
+                        continue;
+                    }
                     if (k >= moves.Count) return null;
                     string fenBefore = game.GetFen();
                     rc.Spots.Add((OrderOfFen(fenBefore), fenBefore, rc.Body.Count));
@@ -248,7 +255,7 @@ namespace piratechess_lib
             {
                 if (item.Key == "C") { string c = item.CommentAfter; if (c != "") AppendText(sb, c); }
                 else if (item.Key == "V") { string n = FlattenToText(item); if (n != "") AppendText(sb, n); }
-                else if (item.Key == "S") { string raw = CommentText.Clean(SanTextOf(item)); if (raw != "") AppendText(sb, raw); }
+                else if (item.Key == "S") { string raw = CommentText.Clean(RawTextOf(item)); if (raw != "") AppendText(sb, raw); }
             }
             return sb.ToString().Trim();
         }
@@ -276,13 +283,22 @@ namespace piratechess_lib
         /// Threadpool-Stacks (1,5 MB unter Linux). Längere Cluster bleiben als Kommentar vollständig erhalten.</summary>
         private const int MaxVariationPlies = 512;
 
-        /// <summary>Zugtext eines „S"-Eintrags. Mit Zeilenumbruch oder Klammer ist er kein Zug, sondern ein Versuch,
-        /// Variante/Kommentar/Partie vorzeitig zu beenden → verworfen, wie ein leerer Eintrag (S2-017).</summary>
-        private static string SanTextOf(JsonMoveItemList item)
-        {
-            string raw = ((item.Val?.ValueKind == JsonValueKind.String ? item.Val.Value.GetString() : "") ?? "").Trim();
-            return PgnTokenGuard.HasLineBreakOrBracket(raw) ? "" : raw;
-        }
+        /// <summary>Text eines „S"-Eintrags, unbereinigt. Ins PGN kommt er nur als geprüfter Zug (<see cref="ResolveLine"/>)
+        /// oder über <see cref="CommentText.Clean"/> als Kommentar, das Klammern und Zeilenumbrüche unschädlich macht.</summary>
+        private static string RawTextOf(JsonMoveItemList item)
+            => ((item.Val?.ValueKind == JsonValueKind.String ? item.Val.Value.GetString() : "") ?? "").Trim();
+
+        /// <summary>Die „S"-Einträge eines Clusters, die Züge sein sollen, jeder in einer Zeile.</summary>
+        private static IEnumerable<string> MoveTexts(List<JsonMoveItemList> cluster)
+            => cluster.Where(it => it.Key == "S").Select(RawTextOf).Where(r => r != "" && !IsSideText(r))
+                .Select(r => string.Join(' ', r.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
+
+        /// <summary>Fließtext mit Klammer oder Zeilenumbruch („better than 1.c4 (too slow)"): er steht als Kommentar zwischen den
+        /// Zügen. Beginnt der Eintrag dagegen mit einer Zugnummer oder einem Zug („d5 (solid)"), ist ein Zug gemeint, der so nicht
+        /// spielbar ist — dann wird der ganze Cluster Kommentar, statt den Zug zu überspringen.</summary>
+        private static bool IsSideText(string raw)
+            => PgnTokenGuard.HasLineBreakOrBracket(raw) && !findLeadingMoveNumber().IsMatch(raw)
+               && !PgnTokenGuard.IsSan(CommentText.Clean(raw).Split(' ', '(')[0]);
 
         /// <summary>
         /// Spielt die Züge <paramref name="raws"/>[<paramref name="i"/>..] ab <paramref name="fen"/> und liefert sie
@@ -367,7 +383,7 @@ namespace piratechess_lib
             {
                 if (it.Key == "S")
                 {
-                    string s = CommentText.Clean(SanTextOf(it));   // manche „S“-Einträge tragen Fließtext mit HTML/FEN-Marken
+                    string s = CommentText.Clean(RawTextOf(it));   // manche „S“-Einträge tragen Fließtext mit HTML/FEN-Marken
                     if (s != "") AppendText(sb, s);
                 }
                 else if (it.Key == "C") { string c = it.CommentAfter; if (c != "") AppendText(sb, c); }

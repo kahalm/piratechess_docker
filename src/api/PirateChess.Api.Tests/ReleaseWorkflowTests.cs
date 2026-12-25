@@ -69,7 +69,7 @@ public class ReleaseWorkflowTests
         var build = workflow.IndexOf("docker/build-push-action@", StringComparison.Ordinal);
 
         Assert.True(job >= 0 && checkout > job && checkout < guard && guard < login && login < build);
-        Assert.Matches(@"actions/checkout@v\d+\s*\n\s*with:\s*\n\s*fetch-depth: 0", workflow);
+        Assert.Matches(@"actions/checkout@[^\n]+\n\s*with:\s*\n\s*fetch-depth: 0", workflow);
         Assert.Contains("if: github.ref_type == 'tag'", workflow);
     }
 
@@ -99,7 +99,7 @@ public class ReleaseWorkflowTests
         var test = JobLines("test");
         var text = string.Join("\n", test);
 
-        Assert.Matches(@"uses: actions/setup-dotnet@\S+\s*\n\s*with:\s*\n\s*dotnet-version: '10\.0\.x'", text);
+        Assert.Matches(@"uses: actions/setup-dotnet@[^\n]+\n\s*with:\s*\n\s*dotnet-version: '10\.0\.x'", text);
         Assert.Contains(test, l => l.Trim() == "- run: dotnet test src/api/PirateChess.Api.Tests");
         // Der Pfad im Workflow muss auf das echte Testprojekt zeigen (Umbenennung = rote CI statt stillem Leerlauf).
         Assert.True(File.Exists(Path.Combine(BuildHardeningTests.RepoRoot(),
@@ -107,6 +107,43 @@ public class ReleaseWorkflowTests
         // Nur Lesezugriff, kein Registry-Login, kein Push.
         Assert.Contains(test, l => l.Trim() == "contents: read");
         Assert.DoesNotContain(test, l => l.Contains("packages:") || l.Contains("docker/"));
+    }
+
+    [Fact]
+    public void Workflows_PinActionsByCommit_AndGrantRightsPerJob()
+    {
+        var pins = new Dictionary<string, string>();
+        foreach (var file in Directory.GetFiles(Path.GetDirectoryName(WorkflowPath)!, "*.yml"))
+        {
+            var text = File.ReadAllText(file);
+            Assert.Matches(@"(?m)^permissions: \{\}\s*$", text);
+            foreach (Match use in Regex.Matches(text, @"(?m)^\s*(?:- )?uses:\s*(\S+)(.*)$"))
+            {
+                var pin = Regex.Match(use.Groups[1].Value, @"^([^@]+)@([0-9a-f]{40})$");
+                Assert.True(pin.Success && Regex.IsMatch(use.Groups[2].Value, @"# v\d+\.\d+\.\d+"), $"{Path.GetFileName(file)}: {use.Value.Trim()}");
+                Assert.Equal(pin.Groups[2].Value, pins.GetValueOrDefault(pin.Groups[1].Value, pin.Groups[2].Value));
+                pins[pin.Groups[1].Value] = pin.Groups[2].Value;
+            }
+        }
+        Assert.NotEmpty(pins);
+    }
+
+    [Theory]
+    [InlineData("   > Paket.A   1.0.0   1.0.0   High   https://github.com/advisories/GHSA-x", 1)]
+    [InlineData("   > Paket.A   1.0.0   1.0.0   Low   https://a.invalid/1\n                       Critical   https://a.invalid/2", 1)]
+    [InlineData("   > Paket.A   1.0.0   1.0.0   Moderate   https://github.com/advisories/GHSA-x", 0)]
+    [InlineData("The given project has no vulnerable packages given the current sources.", 0)]
+    public void Audit_FailsOnlyOnHighOrCritical(string table, int expectedExit)
+    {
+        var lines = File.ReadAllLines(Path.Combine(Path.GetDirectoryName(WorkflowPath)!, "audit.yml"));
+        var run = Array.FindLastIndex(lines, l => l.Trim() == "run: |");
+        var script = string.Join("\n", lines.Skip(run + 1).Select(l => l.Trim()));
+        Assert.Contains(lines, l => l.Trim().StartsWith("- cron:"));
+
+        // dotnet durch eine Funktion ersetzt, die nur die Tabelle ausgibt: geprüft wird die Auswertung.
+        var (exit, log) = Run(Path.GetTempPath(), "bash", ["-c", "dotnet() { printf '%s\\n' \"$TABLE\"; }\n" + script],
+            new() { ["TABLE"] = table, ["GITHUB_STEP_SUMMARY"] = "/dev/null" });
+        Assert.True(exit == expectedExit, log);
     }
 
     [Fact]

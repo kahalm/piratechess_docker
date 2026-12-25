@@ -102,4 +102,52 @@ public class CourseVideosTests : IClassFixture<TestWebApplicationFactory>
         }
         Assert.Null(await _factory.Services.GetRequiredService<CourseVideoReader>().ReadAsync("700003"));
     }
+
+    /// <summary>Reicht jeden Scope durch und zählt, wie viele gleichzeitig offen sind; ein Scope bleibt offen, bis der Test ihn freigibt.</summary>
+    private sealed class CountingScopeFactory(IServiceScopeFactory inner) : IServiceScopeFactory
+    {
+        private readonly object _lock = new();
+        private int _open;
+        public int Max { get; private set; }
+        public int Total { get; private set; }
+
+        public IServiceScope CreateScope()
+        {
+            lock (_lock) { Total++; Max = Math.Max(Max, ++_open); }
+            Thread.Sleep(50);   // hält den Lesevorgang offen, damit sich die Aufrufe wirklich überlappen
+            return new Scope(inner.CreateScope(), () => { lock (_lock) _open--; });
+        }
+
+        private sealed class Scope(IServiceScope scope, Action closed) : IServiceScope
+        {
+            public IServiceProvider ServiceProvider => scope.ServiceProvider;
+            public void Dispose() { scope.Dispose(); closed(); }
+        }
+    }
+
+    [Fact]
+    public async Task Read_ParallelCalls_LoadOnlyOneCourseAtATime()
+    {
+        await SeedAsync("700004");
+        var scopes = new CountingScopeFactory(_factory.Services.GetRequiredService<IServiceScopeFactory>());
+        var reader = new CourseVideoReader(scopes, Microsoft.Extensions.Logging.Abstractions.NullLogger<CourseVideoReader>.Instance);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => Task.Run(() => reader.ReadAsync("700004"))));
+
+        Assert.All(results, Assert.NotNull);
+        Assert.Equal(6, scopes.Total);
+        Assert.Equal(1, scopes.Max);
+    }
+
+    [Fact]
+    public async Task Read_CancelledWhileWaiting_DoesNotBlockLaterCalls()
+    {
+        await SeedAsync("700005");
+        var reader = new CourseVideoReader(_factory.Services.GetRequiredService<IServiceScopeFactory>(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CourseVideoReader>.Instance);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reader.ReadAsync("700005", new CancellationToken(true)));
+
+        Assert.NotNull(await reader.ReadAsync("700005").WaitAsync(TimeSpan.FromSeconds(30)));
+    }
 }

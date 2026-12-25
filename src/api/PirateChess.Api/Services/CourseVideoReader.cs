@@ -18,7 +18,8 @@ public sealed record CourseVideoIndex(DateTime CachedAt, string? CourseName, boo
 /// <summary>
 /// Liest die Video-Angaben (Vimeo-Nummer, ungefähre Dauer, Abschnitte) eines Kurses aus dem Kurs-Cache — NUR lesend: kein
 /// Chessable-Abruf, keine Selbstheilung (<see cref="RawCourseCache.GetAsync"/> löscht unvollständige Einträge), keine Linien.
-/// Entpackt wird im Strom; Linieninhalte werden dabei übersprungen, im Speicher landen nur Kurs- und Kapitel-JSON.
+/// Entpackt wird im Strom; Linieninhalte werden dabei übersprungen. Die gepackte Spalte selbst wird aber ganz geladen, und alte
+/// Einträge sind groß: deshalb läuft immer nur EIN Lesevorgang, weitere warten.
 /// <para>Der Cache ist über alle Nutzer geteilt und die Nummern gelten für das Konto, das den Kurs geholt hat: der Aufrufer
 /// (rookhub) prüft, WER sie sehen darf. Nummern werden hier nie geloggt.</para>
 /// </summary>
@@ -26,12 +27,15 @@ public class CourseVideoReader(IServiceScopeFactory scopeFactory, ILogger<Course
 {
     private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
 
+    private readonly SemaphoreSlim _oneRead = new(1, 1);
+
     // Nur die gebrauchten Felder von RestResponseCourse: unbekannte (ResponseLineList) überspringt der Serializer.
     private sealed class LeanCourse { public string? CourseJsonContent { get; set; } public List<LeanChapter>? ChapterList { get; set; } }
     private sealed class LeanChapter { public string? ChapterJsonContent { get; set; } }
 
     public virtual async Task<CourseVideoIndex?> ReadAsync(string bid, CancellationToken ct = default)
     {
+        await _oneRead.WaitAsync(ct);
         try
         {
             using var scope = scopeFactory.CreateScope();
@@ -51,6 +55,7 @@ public class CourseVideoReader(IServiceScopeFactory scopeFactory, ILogger<Course
             logger.LogWarning(ex, "Video-Angaben für bid {Bid} nicht lesbar", bid);
             return null;
         }
+        finally { _oneRead.Release(); }
     }
 
     /// <summary>getCourse (Nummer + Dauer je Kapitel) und die getList-Antworten (Abschnitte) → Video-Angaben.</summary>

@@ -1241,15 +1241,78 @@ public class PirateChessLibTests
     });
 
     [Fact]
-    public void GetVariationPgn_TokenWithLineBreakOrBracket_Discarded()
+    public void GetVariationPgn_TokenWithLineBreakOrBracket_BecomesHarmlessComment()
     {
         // „N…f3" löste die alte SAN-Auflösung als Springerzug auf (Mitte ohne Buchstabe/Ziffer = keine
         // Disambiguierung) und schrieb den ganzen Text als Varianten-Zug ins PGN.
         var pgn = PgnForFirstMoveWithV(AfterWithVJson(StartFen, ("S", "N" + InjectedGame + " f3")));
 
+        AssertOneComment(pgn);
+        Assert.StartsWith("1. e4 {N", pgn);
+    }
+
+    /// <summary>Genau ein Kommentar in EINER Zeile, ohne Tag und ohne zweite Partie.</summary>
+    private static void AssertOneComment(string pgn)
+    {
         Assert.DoesNotContain("[Event", pgn);
-        Assert.DoesNotContain("ChessableOid", pgn);
-        Assert.Equal("1. e4 ", pgn);
+        Assert.DoesNotContain("[ChessableOid", pgn);
+        Assert.DoesNotContain("\n", pgn);
+        Assert.Equal(1, pgn.Count(c => c == '{'));
+        Assert.Equal(1, pgn.Count(c => c == '}'));
+    }
+
+    [Theory]
+    [InlineData("13... <strong>Qa6</strong> is fine (but slow)", "13... Qa6 is fine (but slow)")]
+    [InlineData("13... Qa6 is fine\r\n[but slow]", "13... Qa6 is fine (but slow)")]
+    [InlineData("13... Qa6 {but slow}", "13... Qa6 (but slow)")]
+    public void GetVariationPgn_TextWithBracketInMoveEntry_StaysCompleteInComment(string raw, string expected)
+    {
+        var pgn = PgnForFirstMoveWithV(AfterWithVJson(StartFen, ("S", raw)));
+
+        Assert.Contains("{" + expected + "}", pgn);
+        AssertOneComment(pgn);
+
+        var nested = Json(new
+        {
+            before = StartFen, after = "",
+            data = new object[] { new { key = "V", state = "", val = new object[] { new { key = "V", state = "", val = new object[] { new { key = "S", state = "", val = raw } } } } } },
+        });
+        Assert.Contains("{" + expected + "}", PgnForFirstMoveWithV(nested));
+    }
+
+    [Fact]
+    public void GetVariationPgn_TextWithBracketBetweenMoves_StaysAsCommentInVariation()
+    {
+        var pgn = PgnForFirstMoveWithV(AfterWithVJson(StartFen, ("S", "1.d4"), ("S", "better than 1.c4 (too slow)"), ("S", "d5")));
+
+        Assert.Contains("(1.d4 {better than 1.c4 (too slow)} d5)", pgn);
+    }
+
+    [Fact]
+    public void GetVariationPgn_MoveWithBracketedText_IsNotSkippedInVariation()
+    {
+        // „d5 (solid)" ist ein Zug mit Text: ohne ihn stünde „1.d4 e6" da, eine Folge, die der Autor nicht meint.
+        var pgn = PgnForFirstMoveWithV(AfterWithVJson(StartFen, ("S", "1.d4"), ("S", "d5 (solid)"), ("S", "e6")));
+
+        Assert.DoesNotContain("(1.d4", pgn);
+        Assert.Contains("{1.d4 d5 (solid) e6}", pgn);
+    }
+
+    [Fact]
+    public void GetVariationPgn_LineBreakAfterMoveNumber_DoesNotReachTheMovetext()
+    {
+        var pgn = PgnForFirstMoveWithV(AfterWithVJson(StartFen, ("S", "1.\n\nd4"), ("S", "d5")));
+
+        Assert.Contains("(1. d4 d5)", pgn);
+        Assert.DoesNotContain("\n", pgn);
+    }
+
+    [Fact]
+    public void GetVariationPgn_LoneBracketsAroundMoves_VariationStaysPlayable()
+    {
+        var pgn = PgnForFirstMoveWithV(AfterWithVJson(StartFen, ("S", "("), ("S", "1.d4"), ("S", "d5"), ("S", ")")));
+
+        Assert.Contains("(1.d4 d5)", pgn);
     }
 
     [Fact]
@@ -1258,10 +1321,8 @@ public class PirateChessLibTests
         // Nicht nachspielbare Cluster werden {Kommentar}; ein „}" im Zugtext beendete ihn vorzeitig.
         var pgn = PgnForFirstMoveWithV(AfterWithVJson(StartFen, ("S", "3...Bb7"), ("S", "4.e3} [Event \"x\"] {")));
 
-        Assert.Contains("{3...Bb7}", pgn);
-        Assert.DoesNotContain("[Event", pgn);
-        Assert.Equal(1, pgn.Count(c => c == '{'));
-        Assert.Equal(1, pgn.Count(c => c == '}'));
+        Assert.Contains("{3...Bb7 4.e3) (Event \"x\") (}", pgn);
+        AssertOneComment(pgn);
     }
 
     [Fact]

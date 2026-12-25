@@ -1,0 +1,34 @@
+name: Dependency Audit
+
+# Wöchentliche Prüfung der Abhängigkeiten auf bekannte Lücken. Eigener Workflow neben dem Build: ein Befund (oder eine
+# gescheiterte Prüfung) färbt nur diesen Lauf rot, GitHub meldet das per E-Mail; Images werden weiter gebaut.
+on:
+  schedule:
+    - cron: '27 5 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  nuget:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore src/api/PirateChess.Api/PirateChess.Api.csproj
+      - name: Pakete mit Lücken ab high (inkl. transitiv)
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$(dotnet list src/api/PirateChess.Api/PirateChess.Api.csproj package --vulnerable --include-transitive 2>&1) || { printf '%s\n' "$out"; exit 1; }
+          printf '%s\n' "$out" | tee -a "$GITHUB_STEP_SUMMARY"
+          # dotnet endet auch mit Befund mit 0; die Schwere steht in jeder Zeile direkt vor der Advisory-Adresse.
+          if grep -Eq '\s(High|Critical)\s+https?://' <<<"$out"; then
+            echo "::error title=NuGet::Paket mit bekannter Lücke (high/critical)"
+            exit 1
+          fi
