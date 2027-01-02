@@ -2,7 +2,7 @@
 
 namespace piratechess_lib
 {
-    // Chessable-Kommentar-/Varianten-Eintrag (Key C/S/V); Varianten-Auflösung in Pgn/VariationResolver, Kommentar-
+    // Chessable-Kommentar-/Varianten-Eintrag (Key C = Text, S = Zug, V = Variante, M = im Satz genannter Zug); Varianten-Auflösung in Pgn/VariationResolver, Kommentar-
     // Bereinigung in Pgn/CommentText (aus Models.cs herausgelöst, Zerlegung Z48).
     public partial class JsonMoveItemList
     {

@@ -1449,6 +1449,11 @@ public class PirateChessLibTests
     [InlineData("the @@StartBracket@Nf1-Ne3 maneuver)", "the (Nf1-Ne3 maneuver)")]
     [InlineData("an îîStartBracketîîoldîîEndBracketîî idea", "an (old) idea")]
     [InlineData("the word LinkEnd stays", "the word LinkEnd stays")]
+    [InlineData("That position (@@StartFEN@@8/8/8/8/8/8/8/8 w - - 0 1@@EndFEN@@) is possible", "That position is possible")]
+    [InlineData("a waste of time @@StartBracket@@ @@StartFEN@@8/8/8/8/8/8/8/8 w - - 0 1@@EndFEN@@ @@EndBracket@@. Next", "a waste of time. Next")]
+    [InlineData("two (@@StartFEN@@8/8/8/8/8/8/8/8 w - - 0 1@@EndFEN@@ @@StartFEN@@8/8/8/8/8/8/8/8 w - - 0 1@@EndFEN@@), then", "two, then")]
+    [InlineData("see (the line @@StartFEN@@8/8/8/8/8/8/8/8 w - - 0 1@@EndFEN@@) here", "see (the line ) here")]
+    [InlineData("the call f() stays", "the call f() stays")]
     public void GeneratePGN_ChessablePlaceholders_ResolvedInComment(string raw, string expected)
         => Assert.Equal($"1. e4 {{{expected}}} ", CommentPgn(raw));
 

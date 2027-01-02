@@ -170,6 +170,16 @@ namespace piratechess_lib
             public List<(int Order, string Fen, int TokenIndex)> Spots { get; } = [];
             private readonly Dictionary<int, List<RenderedCluster>> _nested = [];
 
+            /// <summary>Kommentartext anfügen; folgt er direkt auf einen Kommentar, wird es EIN Satz ohne Lücke vor dem Satzzeichen.</summary>
+            public void AddText(string text)
+            {
+                if (text == "") return;
+                if (Body.Count == 0 || !Body[^1].StartsWith('{')) { Body.Add($"{{{text}}}"); return; }
+                var sb = new StringBuilder(Body[^1][1..^1]);
+                CommentText.Append(sb, text);
+                Body[^1] = $"{{{sb}}}";
+            }
+
             /// <summary>
             /// Hängt eine Unter-Variante hinter den Zug <paramref name="moveTokenIndex"/>. Folgt danach noch
             /// ein ZUG, kommt sie direkt hinter den Zug: der Kommentar dazwischen leitet dann den nächsten
@@ -212,16 +222,10 @@ namespace piratechess_lib
             int k = 0;
             foreach (var item in cluster)
             {
-                if (item.Key == "C")
-                {
-                    string c = item.CommentAfter;
-                    if (c != "") rc.Body.Add($"{{{c}}}");
-                }
-                else if (item.Key == "V")
+                if (item.Key == "V")
                 {
                     // Verschachtelte Variante → als Klartext einbetten (gültig + einfach).
-                    string nested = FlattenToText(item);
-                    if (nested != "") rc.Body.Add($"{{{nested}}}");
+                    rc.AddText(FlattenToText(item));
                 }
                 else if (item.Key == "S")
                 {
@@ -230,7 +234,7 @@ namespace piratechess_lib
                     if (IsSideText(raw))
                     {
                         string text = CommentText.Clean(raw);
-                        if (text.Any(char.IsLetterOrDigit)) rc.Body.Add($"{{{text}}}");   // eine Klammer allein ist kein Kommentar
+                        if (text.Any(char.IsLetterOrDigit)) rc.AddText(text);   // eine Klammer allein ist kein Kommentar
                         continue;
                     }
                     if (k >= moves.Count) return null;
@@ -243,8 +247,33 @@ namespace piratechess_lib
                     rc.Body.Add(moves[k]);
                     k++;
                 }
+                else if (item.Key == "M" && k > 0 && k == moves.Count && TryPlayReference(game, item) is { } continuation)
+                {
+                    rc.Body.Add(continuation);
+                }
+                else
+                {
+                    rc.AddText(item.CommentAfter);   // C, ein nicht spielbarer Verweis (M) und jeder unbekannte Baustein
+                }
             }
             return rc.Body.Count > 0 ? rc : null;
+        }
+
+        /// <summary>
+        /// Ein im Satz genannter Zug („M": „is simply met by" 4.Nxd4 „.") setzt die Variante fort, wenn seine Zugnummer zur
+        /// erreichten Stellung passt und er dort eindeutig spielbar ist; dann wird er auf <paramref name="game"/> gezogen.
+        /// Sonst (Alternative, früherer Zug, Verweis auf eine andere Linie) null — er bleibt Text im Satz. Der Aufrufer fragt nur
+        /// hinter dem letzten S-Zug, damit ein Verweis die folgenden Züge nicht unspielbar macht.
+        /// </summary>
+        private static string? TryPlayReference(ChessGame game, JsonMoveItemList item)
+        {
+            string raw = RawTextOf(item);
+            string fen = game.GetFen();
+            if (MoveOrder(raw) is not { } order || !FenHasOrder(fen, order)) return null;
+            if (ResolveLine(fen, [raw], 0) is not [var move]) return null;
+            try { game.MakeMove(SanResolver.SanCandidates(game, StripMoveNumber(move))[0], false); }
+            catch { return null; }
+            return move;
         }
 
         /// <summary>Der ganze Cluster als Klartext — die Notlösung, wenn er nirgends spielbar ist.</summary>
@@ -253,9 +282,9 @@ namespace piratechess_lib
             var sb = new StringBuilder();
             foreach (var item in cluster)
             {
-                if (item.Key == "C") { string c = item.CommentAfter; if (c != "") AppendText(sb, c); }
-                else if (item.Key == "V") { string n = FlattenToText(item); if (n != "") AppendText(sb, n); }
-                else if (item.Key == "S") { string raw = CommentText.Clean(RawTextOf(item)); if (raw != "") AppendText(sb, raw); }
+                // Alles außer V ist Text oder ein Zug als Text — auch M (Zug im Satz) und unbekannte Bausteine.
+                string text = item.Key == "V" ? FlattenToText(item) : item.CommentAfter;
+                if (text != "") CommentText.Append(sb, text);
             }
             return sb.ToString().Trim();
         }
@@ -374,20 +403,16 @@ namespace piratechess_lib
         private static char FileOf(Position p) => char.ToLower(p.File.ToString()[0]);
 
         /// <summary>Flacht eine (verschachtelte) „V"-Struktur rein zu Text ab (Züge + Kommentare, ohne Klammern/FEN-Bezug).</summary>
-        private static string FlattenToText(JsonMoveItemList item)
+        internal static string FlattenToText(JsonMoveItemList item)
         {
             if (item.Val == null || item.Val.Value.ValueKind != JsonValueKind.Array) return "";
             var list = JsonSerializer.Deserialize<List<JsonMoveItemList>>(item.Val.Value, options: Options.GetOptions()) ?? [];
             var sb = new StringBuilder();
             foreach (var it in list)
             {
-                if (it.Key == "S")
-                {
-                    string s = CommentText.Clean(RawTextOf(it));   // manche „S“-Einträge tragen Fließtext mit HTML/FEN-Marken
-                    if (s != "") AppendText(sb, s);
-                }
-                else if (it.Key == "C") { string c = it.CommentAfter; if (c != "") AppendText(sb, c); }
-                else if (it.Key == "V") { string n = FlattenToText(it); if (n != "") AppendText(sb, n); }
+                // CommentAfter bereinigt auch S/M: manche „S“-Einträge tragen Fließtext mit HTML/FEN-Marken.
+                string text = it.Key == "V" ? FlattenToText(it) : it.CommentAfter;
+                if (text != "") CommentText.Append(sb, text);
             }
             return sb.ToString().Trim();
         }
@@ -407,15 +432,6 @@ namespace piratechess_lib
         {
             var m = findLeadingMoveNumber().Match(raw);
             return m.Success ? raw[m.Length..].Trim() : raw.Trim();
-        }
-
-        private static void AppendText(StringBuilder sb, string s)
-        {
-            // Kein Leerzeichen vor einem Satzzeichen: der Klartext eines Clusters entsteht aus Zügen und
-            // Textstücken, und ein Stück, das mit „." oder „," beginnt, gehört an das Wort davor
-            // („1.d4 . And maybe this is true." → „1.d4. And maybe this is true.").
-            if (sb.Length > 0 && !(s.Length > 0 && ",.;:!?)".Contains(s[0]))) sb.Append(' ');
-            sb.Append(s);
         }
 
         [GeneratedRegex(@"^(\d+)\.(?!\.)")]

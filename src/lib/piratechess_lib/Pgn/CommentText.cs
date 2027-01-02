@@ -1,4 +1,5 @@
-﻿using System.Text.RegularExpressions;
+﻿using System.Text;
+using System.Text.RegularExpressions;
 
 namespace piratechess_lib
 {
@@ -18,6 +19,7 @@ namespace piratechess_lib
             comment = AltDelimiterRegex().Replace(comment, "@@$1@@");
             comment = ResolveDrawings(comment, OpenMark, CloseMark);
             comment = comment.Replace("@@StartBracket@@", "(").Replace("@@EndBracket@@", ")");
+            comment = BracketedFenRegex().Replace(comment, "");
             comment = findFenTags().Replace(comment, "");
             // Absatz-Grenzen (Zeilenumbruch, Zitat-/Überschrift-Block, Block-HTML) werden zu einem Leerzeichen, nicht
             // zu nichts: Chessable schreibt Absätze oft ohne Leerraum („…next few moves.<br><br>In comparison…",
@@ -59,7 +61,22 @@ namespace piratechess_lib
 
         /// <summary>Fügt schon bereinigte Teile EINES Eintrags (Text, Zugverweis, Text …) zu fortlaufendem Text zusammen.</summary>
         internal static string JoinCleaned(IEnumerable<string> parts)
-            => findWhitespace().Replace(string.Join(" ", parts), " ").Trim();
+        {
+            var sb = new StringBuilder();
+            foreach (var part in parts)
+                if (part != "") Append(sb, part);
+            return findWhitespace().Replace(sb.ToString(), " ").Trim();
+        }
+
+        /// <summary>Hängt ein Textstück an. Kein Leerzeichen vor einem Satzzeichen: der Text entsteht aus Zügen und Textstücken,
+        /// und ein Stück, das mit „." oder „," beginnt, gehört an das Wort davor („1.d4 . And maybe this is true." →
+        /// „1.d4. And maybe this is true."). Auslassungspunkte („...d5") beginnen dagegen ein neues Wort.</summary>
+        internal static void Append(StringBuilder sb, string s)
+        {
+            bool punctuation = s.Length > 0 && ",.;:!?)".Contains(s[0]) && !s.StartsWith("..", StringComparison.Ordinal);
+            if (sb.Length > 0 && !punctuation) sb.Append(' ');
+            sb.Append(s);
+        }
 
         /// <summary>Platzhalter-Namen von Chessable — ausgeschrieben, weil sie verschieden aufgebaut sind (LinkStart, aber StartBracket).</summary>
         private const string MarkerNames = "StartBracket|EndBracket|StartSquare|EndSquare|LinkStart|LinkEnd|SANStart|SANEnd|HeaderStart|HeaderEnd|"
@@ -118,6 +135,11 @@ namespace piratechess_lib
 
         [GeneratedRegex(@"\s+")]
         private static partial Regex findWhitespace();
+
+        /// <summary>Stellungs-Link allein in Klammern — auf Chessable ein Symbol; ohne ihn bliebe „()" stehen. Folgt ein Satzzeichen,
+        /// geht das Leerzeichen davor mit („time (Link)." → „time.").</summary>
+        [GeneratedRegex(@"\s{1,8}\(\s*(?:@@StartFEN@@(?:(?!@@).)+@@EndFEN@@\s*)+\)(?=[,.;:!?](?!\.))|\(\s*(?:@@StartFEN@@(?:(?!@@).)+@@EndFEN@@\s*)+\)", RegexOptions.Singleline)]
+        private static partial Regex BracketedFenRegex();
 
         [GeneratedRegex(@"@@StartFEN@@(.+?)@@EndFEN@@")]
         private static partial Regex findFenTags();
