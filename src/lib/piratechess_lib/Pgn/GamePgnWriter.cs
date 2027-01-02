@@ -76,10 +76,9 @@ namespace piratechess_lib
                     if (responseMoveAfter != null && responseMoveAfter.Data != null)
                     {
                         afterByMoveId[move.Id] = responseMoveAfter;
-                        move.CommentAfter = string.Join(" ", responseMoveAfter.Data
-                            .Where(d => d.Key == "C")
-                            .Select(d => d.CommentAfter)
-                            .Where(c => c != ""));
+                        move.CommentAfter = CommentText.JoinCleaned(responseMoveAfter.Data
+                            .Where((d, i) => d.Key != "V" || IsInsideSentence(responseMoveAfter.Data, i))
+                            .Select(d => d.Key == "V" ? VariationResolver.FlattenToText(d) : d.CommentAfter));
                     }
                 }
 
@@ -95,6 +94,14 @@ namespace piratechess_lib
             return (sortedMoves, afterByMoveId);
         }
 
+        /// <summary>
+        /// Steht die Variante <paramref name="i"/> mitten in einem Kommentarsatz („This time after" [6.b4 Bb6] „. So it is better …")?
+        /// Chessable kennzeichnet sie mit State „VC". Folgt noch Text, gehören ihre Züge in den Satz, sonst verliert er sie;
+        /// am Satzende genügt die Variante, die direkt dahinter steht.
+        /// </summary>
+        private static bool IsInsideSentence(List<JsonMoveItemList> data, int i)
+            => data[i].Key == "V" && data[i].State == "VC" && data.Skip(i + 1).Any(d => d.Key != "V" && d.CommentAfter != "");
+
         /// <summary>Varianten an ihre Stellung hängen (Eltern- oder Ersatz-Anker der Hauptlinie) → CommentVariations je Zug.</summary>
         private static void AssignVariations(SortedList<int, JsonMove> sortedMoves, Dictionary<int, ResponseMove> afterByMoveId, string? initial)
         {
@@ -107,11 +114,16 @@ namespace piratechess_lib
             for (int i = 0; i < sortedMoves.Count; i++)
             {
                 if (!afterByMoveId.TryGetValue(sortedMoves.Keys[i], out var resp) || resp.Data == null) continue;
-                foreach (var data in resp.Data.Where(d => d.Key == "V"))
+                for (int d = 0; d < resp.Data.Count; d++)
                 {
+                    var data = resp.Data[d];
+                    if (data.Key != "V") continue;
+                    bool inSentence = IsInsideSentence(resp.Data, d);
                     foreach (var (anchor, part) in data.GetVariationParts(resp.Before ?? "", anchorFens))
                     {
                         if (part == "") continue;
+                        // Der Text steht schon im Satz (CollectMoves) — hier nur noch, was als Variante spielbar ist.
+                        if (inSentence && part.StartsWith('{')) continue;
                         variationsAt[anchor >= 0 && anchor < variationsAt.Count ? anchor : i].Add(part);
                     }
                 }
