@@ -136,8 +136,9 @@ namespace piratechess_lib
         [GeneratedRegex(@"\s+")]
         private static partial Regex findWhitespace();
 
-        /// <summary>Stellungs-Verweis allein in Klammern — auf Chessable ein Symbol; ohne ihn bliebe „()" stehen.</summary>
-        [GeneratedRegex(@"\(\s*(?:@@StartFEN@@(?:(?!@@).)+@@EndFEN@@\s*)+\)")]
+        /// <summary>Stellungs-Link allein in Klammern — auf Chessable ein Symbol; ohne ihn bliebe „()" stehen. Folgt ein Satzzeichen,
+        /// geht das Leerzeichen davor mit („time (Link)." → „time.").</summary>
+        [GeneratedRegex(@"\s{1,8}\(\s*(?:@@StartFEN@@(?:(?!@@).)+@@EndFEN@@\s*)+\)(?=[,.;:!?](?!\.))|\(\s*(?:@@StartFEN@@(?:(?!@@).)+@@EndFEN@@\s*)+\)", RegexOptions.Singleline)]
         private static partial Regex BracketedFenRegex();
 
         [GeneratedRegex(@"@@StartFEN@@(.+?)@@EndFEN@@")]
